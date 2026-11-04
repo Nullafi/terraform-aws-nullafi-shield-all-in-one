@@ -46,8 +46,19 @@ variable "vpc_cidr" {
 # Container images
 # ------------------------------------------------------------------------------
 
+variable "server_mode" {
+  description = "How Shield runs on the host. \"all\" runs one container in NULLAFI_SERVERMODE=all (web UI, API, ICAP, alerts and the MCP server at /mcp). \"split\" runs web, icap and alert as three containers and has no MCP server."
+  type        = string
+  default     = "all"
+
+  validation {
+    condition     = contains(["all", "split"], var.server_mode)
+    error_message = "server_mode must be \"all\" or \"split\"."
+  }
+}
+
 variable "shield_image" {
-  description = "Shield container image (runs web-ui, icap, alert modes)."
+  description = "Shield container image (runs the all mode, or the web, icap and alert modes when server_mode is split)."
   type        = string
   default     = "public.ecr.aws/nullafi/shield:latest"
 }

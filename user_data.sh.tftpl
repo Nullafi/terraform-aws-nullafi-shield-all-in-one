@@ -106,11 +106,11 @@ x-add-logging: &add-logging
       max-file: "2"
 
 services:
-  shield-web-ui:
+  ${shield_service}:
     <<: *add-logging
     image: "$${SHIELD_IMAGE}"
-    container_name: shield-web-ui
-    hostname: shield-web-ui
+    container_name: ${shield_service}
+    hostname: ${shield_service}
     restart: "$${RESTART_POLICY}"
     networks:
       shield_net:
@@ -127,7 +127,7 @@ services:
       NULLAFI_HTTP_CUSTOM_DOMAIN: "$${HOST_NAME}"
       NULLAFI_ACTIVITY_DATABASE_URL: "http://elastic:$${ELASTIC_PASSWORD}@activity:9200"
       NULLAFI_REDIS_URI: "redis://redis:6379/0"
-      NULLAFI_SERVERMODE: "web"
+      NULLAFI_SERVERMODE: "${web_server_mode}"
       NULLAFI_HTTPS_ENABLED: "$${NULLAFI_HTTPS_ENABLED:-false}"
       NULLAFI_HTTPS_PORT: 443
       NULLAFI_HTTPS_ACME_CHALLENGE: "${acme_challenge_type}"
@@ -141,6 +141,7 @@ services:
 %{ endif ~}
       NULLAFI_LICENSE_KEY_VALUE: "$${NULLAFI_LICENSE_KEY:-}"
 
+%{ if server_mode == "split" ~}
   shield-icap:
     <<: *add-logging
     image: "$${SHIELD_IMAGE}"
@@ -174,6 +175,7 @@ services:
       NULLAFI_REDIS_URI: "redis://redis:6379/0"
       NULLAFI_SERVERMODE: "alert"
       NULLAFI_LICENSE_KEY_VALUE: "$${NULLAFI_LICENSE_KEY:-}"
+%{ endif ~}
 
   squid:
     <<: *add-logging
@@ -193,7 +195,7 @@ services:
       BYPASS_URLS: "/etc/squid6/urls.txt"
       MITM_CERT: "/etc/squid6/custom.crt"
       MITM_KEY: "/etc/squid6/custom.pem"
-      ICAP_URL: "icap://shield-icap:1344"
+      ICAP_URL: "icap://${icap_service}:1344"
       ENABLE_ICAP: "yes"
       MITM_PROXY: "yes"
 

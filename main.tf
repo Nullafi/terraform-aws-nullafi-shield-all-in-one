@@ -1,7 +1,8 @@
 # ------------------------------------------------------------------------------
 # all-in-one – single EC2 instance running docker-compose
-# All 6 containers on one box: shield-web-ui, shield-icap, shield-alert,
-# squid, activity (Elasticsearch), redis
+# Containers on one box: shield (server_mode "all", serves the web UI, ICAP,
+# alerts and MCP) or shield-web-ui, shield-icap and shield-alert (server_mode
+# "split"), plus squid, activity (Elasticsearch) and redis
 # ------------------------------------------------------------------------------
 
 data "aws_availability_zones" "available" {
@@ -366,6 +367,10 @@ resource "aws_instance" "main" {
     route53_zone_id           = var.route53_zone_id
     region                    = var.region
     dns_wait_iterations       = var.dns_wait_timeout / 10
+    server_mode               = var.server_mode
+    web_server_mode           = var.server_mode == "all" ? "all" : "web"
+    shield_service            = var.server_mode == "all" ? "shield" : "shield-web-ui"
+    icap_service              = var.server_mode == "all" ? "shield" : "shield-icap"
   }))
 
   # Image or config changes must reach the host; replacing it keeps the Elastic IP.

@@ -171,6 +171,7 @@ If you don't set `route53_zone_id`, you must create the DNS A record yourself, p
 | `allowed_ssh_cidrs` | no | `[]` | CIDRs allowed SSH access |
 | `name_prefix` | no | `nullafi` | Resource name prefix: 2–40 lowercase letters, digits and hyphens, starting with a letter |
 | `vpc_cidr` | no | `10.0.0.0/16` | VPC CIDR block |
+| `server_mode` | no | `all` | `all` runs one Shield container (web UI, API, ICAP, alerts and the MCP server); `split` runs web, ICAP and alerts as three containers and has no MCP server |
 | `shield_image` | no | `public.ecr.aws/nullafi/shield:latest` | Shield container image |
 | `squid_image` | no | `public.ecr.aws/nullafi/proxy:6.10.12` | Squid proxy container image |
 | `activity_image` | no | `docker.elastic.co/elasticsearch/elasticsearch:8.7.0` | Elasticsearch container image |
@@ -211,12 +212,19 @@ If you don't set `route53_zone_id`, you must create the DNS A record yourself, p
    ```bash
    ssh -i ~/.ssh/<key_name>.pem ec2-user@<public_ip>
    sudo tail -f /var/log/cloud-init-output.log
-   sudo docker logs -f shield-web-ui
+   sudo docker logs -f shield        # shield-web-ui when server_mode = "split"
    ```
 3. **Log in to the Shield Web UI** at the `shield_web_ui_url` output, using the credentials
    provided by Nullafi. A certificate warning means Let's Encrypt hasn't issued yet — wait and reload.
 4. **Configure the Squid proxy** (optional) at the `squid_proxy_endpoint` output. Install the
    MITM certificate as a trusted root CA on any client routing traffic through Squid.
+
+### MCP server
+
+With `server_mode = "all"` (the default) Shield serves its MCP endpoint at `https://<host_name>/mcp` on the same
+listener as the Web UI. No extra port, certificate or security group rule is needed. MCP clients require HTTPS, so
+set `host_name`. Create an "MCP Server" API key on the Shield dashboard's MCP page; clients authenticate with it.
+With `server_mode = "split"` Shield runs in `web`, `icap` and `alert` modes, which do not serve `/mcp`.
 
 ### Updating
 
@@ -235,6 +243,11 @@ Security group changes (`allowed_web_cidrs`, `allowed_proxy_cidrs`, `allowed_ssh
 > creates the secrets and replaces the instance. The instance role no longer has the managed
 > `AmazonEC2ContainerRegistryReadOnly` policy; set `ecr_pull_repository_arns` to pull private images.
 
+> **Upgrading from versions that ran three Shield containers:** `server_mode` now defaults to `all`, so the
+> instance runs one `shield` container instead of `shield-web-ui`, `shield-icap` and `shield-alert`. The first apply
+> replaces the instance (see above), so its data is not preserved. Set `server_mode = "split"` to keep the previous
+> layout; it produces the same boot configuration as before, so nothing is replaced.
+
 ### Tearing down
 
 `terraform destroy` removes the EC2 instance, EIP, VPC, security groups, any Route53 records
@@ -248,7 +261,10 @@ deleted manually.
   missing from `ecr_pull_repository_arns`, or a cross-account repository policy doesn't allow this account's
   `<name_prefix>-ec2` role.
 - **Shield Web UI won't load** — check DNS (`dig +short <host_name>` should return the EIP), SSH
-  in and check `sudo docker ps` (all containers should be `Up`), and `sudo docker logs shield-web-ui | tail -50`.
+  in and check `sudo docker ps` (all containers should be `Up`), and `sudo docker logs shield | tail -50` (`shield-web-ui` when `server_mode = "split"`).
+- **`/mcp` returns the Web UI page instead of an MCP response** — Shield isn't running in `all` or `mcp` mode.
+  Check `server_mode` is not `split`, and `sudo docker inspect shield --format '{{.Config.Env}}'` shows
+  `NULLAFI_SERVERMODE=all`.
 - **Let's Encrypt certificate never issues** — for `HTTP-01`/`TLS-ALPN-01`, DNS must point to the
   EIP before the container boots; restart with `sudo docker compose -f /opt/nullafi/docker-compose.yml restart`.
   For `DNS-01`, verify the credentials passed in `acme_dns01_env`. Let's Encrypt also rate-limits to 5
