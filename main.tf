@@ -9,6 +9,17 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
+# Not every AZ offers every instance type (older families such as t2 in particular), so the AZ is chosen by offering
+# rather than taking the region's first AZ.
+data "aws_ec2_instance_type_offerings" "by_az" {
+  location_type = "availability-zone"
+
+  filter {
+    name   = "instance-type"
+    values = [var.instance_type]
+  }
+}
+
 # Amazon Linux 2023 AMI
 data "aws_ami" "al2023" {
   most_recent = true
@@ -26,8 +37,10 @@ data "aws_ami" "al2023" {
 }
 
 locals {
-  az        = data.aws_availability_zones.available.names[0]
-  host_name = var.host_name != null ? var.host_name : aws_eip.main.public_ip
+  # Keeps the region's AZ order, so an AZ that already offers the type (the old choice) is still picked first.
+  offering_azs = [for az in data.aws_availability_zones.available.names : az if contains(data.aws_ec2_instance_type_offerings.by_az.locations, az)]
+  az           = try(local.offering_azs[0], null)
+  host_name    = var.host_name != null ? var.host_name : aws_eip.main.public_ip
 
   docker_compose_version = "v5.6.1"
   docker_compose_sha256  = "47737f4236e6d3ccea7291995203f8f018058783b4c3a9469119811a0b5db8c0"
@@ -115,6 +128,13 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = merge(var.tags, { Name = "${var.name_prefix}-public" })
+
+  lifecycle {
+    precondition {
+      condition     = local.az != null
+      error_message = "No available AZ in ${var.region} offers instance type ${var.instance_type}. Pick another instance type or region."
+    }
+  }
 }
 
 resource "aws_route_table" "public" {
