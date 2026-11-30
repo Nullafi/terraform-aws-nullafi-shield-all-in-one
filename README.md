@@ -224,6 +224,9 @@ If you don't set `route53_zone_id`, you must create the DNS A record yourself, p
 With `server_mode = "all"` (the default) Shield serves its MCP endpoint at `https://<host_name>/mcp` on the same
 listener as the Web UI. No extra port, certificate or security group rule is needed. MCP clients require HTTPS, so
 set `host_name`. Create an "MCP Server" API key on the Shield dashboard's MCP page; clients authenticate with it.
+When `host_name` is set the module also sets `NULLAFI_MCP_OAUTH_AUTHORIZE_URL` to
+`https://<host_name>/oauth/authorize`, the dashboard's OAuth authorize page, which MCP clients use for OAuth sign-in.
+OAuth sign-in is switched on in the Shield dashboard settings; without `host_name` it stays off.
 With `server_mode = "split"` Shield runs in `web`, `icap` and `alert` modes, which do not serve `/mcp`.
 
 ### Updating

@@ -42,6 +42,10 @@ locals {
   az           = try(local.offering_azs[0], null)
   host_name    = var.host_name != null ? var.host_name : aws_eip.main.public_ip
 
+  # OAuth sign-in for MCP clients. The MCP server runs only in server_mode "all", and the
+  # authorize URL must be https, so it is set only when host_name (and so HTTPS) is.
+  mcp_oauth_authorize_url = var.server_mode == "all" && var.host_name != null ? "https://${var.host_name}/oauth/authorize" : null
+
   docker_compose_version = "v5.6.1"
   docker_compose_sha256  = "47737f4236e6d3ccea7291995203f8f018058783b4c3a9469119811a0b5db8c0"
 
@@ -389,6 +393,7 @@ resource "aws_instance" "main" {
     dns_wait_iterations       = var.dns_wait_timeout / 10
     server_mode               = var.server_mode
     web_server_mode           = var.server_mode == "all" ? "all" : "web"
+    mcp_oauth_authorize_url   = local.mcp_oauth_authorize_url
     shield_service            = var.server_mode == "all" ? "shield" : "shield-web-ui"
     icap_service              = var.server_mode == "all" ? "shield" : "shield-icap"
   }))
